@@ -65,10 +65,13 @@ jobs:
 
       - name: Create deployment package
         run: |
-          # Zip everything except node_modules, .git, dist and dev files
+          # Zip everything except node_modules, .git, dist, local uploads/dbs, and dev files
           zip -r deploy.zip . \
             --exclude "*.git*" \
             --exclude "node_modules/*" \
+            --exclude "server/node_modules/*" \
+            --exclude "server/uploads/*" \
+            --exclude "server/data/*.db*" \
             --exclude "dist/*" \
             --exclude "*.env*" \
             --exclude "roads_extracted.json" \

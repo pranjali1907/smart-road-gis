@@ -1,12 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
-import { fetchHistory } from '../api';
+import { fetchHistory, getHistoryExportUrl } from '../api';
 import { parseDbDate } from '../utils/dateHelper';
 import {
   History, User, Calendar, FileEdit, ArrowUpRight,
   Search, RefreshCw, ChevronLeft, ChevronRight, Globe, Download
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getToken } from '../api';
 
 const PAGE_SIZE = 25;
 
@@ -83,8 +82,7 @@ export default function EditHistory() {
               className="btn btn-outline"
               style={{ marginLeft: 16, display: 'inline-flex', alignItems: 'center', gap: '8px' }}
               onClick={() => {
-                const token = getToken();
-                window.location.href = `/api/history/export?token=${token}`;
+                window.location.href = getHistoryExportUrl();
               }}
               title="Download Excel Export (SuperAdmin Only)"
             >

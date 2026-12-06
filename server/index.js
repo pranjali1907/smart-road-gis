@@ -23,6 +23,7 @@ const trashRoutes = require('./routes/trash');
 const imageryRoutes = require('./routes/imagery');
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3001;
 
 // ─── CORS Origins ───

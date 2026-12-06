@@ -27,13 +27,12 @@ try {
   }
 } catch (err) {
   console.error(`  ✗ Error creating data directory ${dir}:`, err.message);
-  // If it's a permission error at root, try falling back to local data folder
-  if (err.code === 'EACCES' && dir.startsWith('/')) {
+  // If it's a permission error at root (e.g. Render Free tier without persistent disk), fall back to local data folder
+  if ((err.code === 'EACCES' || err.code === 'EROFS' || err.code === 'ENOENT') && dir.startsWith('/')) {
     const fallback = path.join(__dirname, '..', 'data');
     console.log(`  ➜  Falling back to local data directory: ${fallback}`);
     if (!fs.existsSync(fallback)) fs.mkdirSync(fallback, { recursive: true });
-    // Note: This won't change DB_PATH itself, but ensures the process continues
-    // if the user provided an unreachable path but the DB initialization can handle it.
+    DB_PATH = path.join(fallback, path.basename(DB_PATH));
   }
 }
 

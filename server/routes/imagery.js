@@ -32,6 +32,12 @@ try {
   if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 } catch (err) {
   console.error(`  ✗ Error creating upload directory ${UPLOAD_DIR}:`, err.message);
+  if (UPLOAD_DIR !== LOCAL_IMAGERY_DIR) {
+    UPLOAD_DIR = LOCAL_IMAGERY_DIR;
+    try {
+      if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+    } catch (_) {}
+  }
 }
 
 const TILE_CACHE_DIR = path.join(path.dirname(UPLOAD_DIR), 'tiles');

@@ -1,8 +1,17 @@
 const fs = require('fs');
 const path = require('path');
-const GeoTIFF = require('geotiff');
 const proj4 = require('proj4');
 const { PNG } = require('pngjs');
+
+// Load geotiff via dynamic ESM import() so its ESM dependencies (e.g. quick-lru)
+// work cleanly on Node 18/20 as well as Node 22/24 without ERR_REQUIRE_ESM.
+let _geoTiffModulePromise = null;
+function getGeoTiffModule() {
+  if (!_geoTiffModulePromise) {
+    _geoTiffModulePromise = import('geotiff');
+  }
+  return _geoTiffModulePromise;
+}
 
 const WORLD_HALF = 20037508.342789244;
 const TILE_SIZE = 256;
@@ -32,6 +41,7 @@ async function getCachedTiffEntry(filePath) {
   }
 
   const promise = (async () => {
+    const GeoTIFF = await getGeoTiffModule();
     const tiff = await GeoTIFF.fromFile(filePath);
     const imageCount = await tiff.getImageCount();
     const images = [];

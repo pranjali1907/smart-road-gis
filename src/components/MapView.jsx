@@ -1,12 +1,14 @@
 import { useEffect, useRef, useMemo, useState, useCallback } from 'react';
-import { MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Pane, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { useRoads } from '../context/RoadsContext';
 import { useDatasets } from '../context/DatasetContext';
-import { fetchRoadById } from '../api';
+import { fetchRoadById, fetchImagery, getImageryTileUrl } from '../api';
 import { ROAD_TYPE_COLORS } from '../data/sampleRoads';
-import { Layers, Image as ImageIcon, Eye, EyeOff, Globe, Satellite } from 'lucide-react';
-import { fetchImagery, getImageryFileUrl } from '../api';
+import {
+  Layers, Image as ImageIcon, Eye, EyeOff, Globe, Satellite,
+  Mountain, LocateFixed, RefreshCw, Compass
+} from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 
 /* ── Base tile layers ───────────────────────────────────────────── */
@@ -14,9 +16,35 @@ const BASE_LAYERS = [
   {
     id: 'street',
     label: 'Street',
+    icon: Globe,
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 19,
+    maxNativeZoom: 19,
+  },
+  {
+    id: 'satellite',
+    label: 'Satellite',
+    icon: Satellite,
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+    maxNativeZoom: 19,
+  },
+  {
+    id: 'hybrid',
+    label: 'Hybrid',
+    icon: Compass,
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    labelsUrl: 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri &mdash; Hybrid Imagery &amp; Labels',
+    maxNativeZoom: 19,
+  },
+  {
+    id: 'terrain',
+    label: 'Terrain',
+    icon: Mountain,
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri &mdash; World Topographic Map',
+    maxNativeZoom: 19,
   },
 ];
 
@@ -33,7 +61,8 @@ function DynamicBaseLayer({ layerId }) {
 
     const tile = L.tileLayer(layer.url, {
       attribution: layer.attribution,
-      maxZoom: layer.maxZoom,
+      maxZoom: 22,
+      maxNativeZoom: layer.maxNativeZoom || 19,
       tileSize: 256,
     });
     tile.addTo(map);
@@ -41,7 +70,12 @@ function DynamicBaseLayer({ layerId }) {
     tileRef.current = tile;
 
     if (layer.labelsUrl) {
-      const labels = L.tileLayer(layer.labelsUrl, { opacity: 0.85, tileSize: 256 });
+      const labels = L.tileLayer(layer.labelsUrl, {
+        opacity: 0.9,
+        maxZoom: 22,
+        maxNativeZoom: layer.maxNativeZoom || 19,
+        tileSize: 256,
+      });
       labels.addTo(map);
       labels.setZIndex(1);
       labelsRef.current = labels;
@@ -58,36 +92,36 @@ function DynamicBaseLayer({ layerId }) {
 
 const SANGLI_CENTER = [16.852, 74.570];
 
-/* ─── Zoom-responsive line weight ─── */
+/* ─── Zoom-responsive line weight (crisp, non-bulky road mapping) ─── */
 function getWeightForZoom(z) {
-  if (z >= 18) return 6.5;
-  if (z >= 17) return 5.5;
-  if (z >= 16) return 4.5;
-  if (z >= 15) return 3.5;
-  if (z >= 14) return 2.5;
-  return 2.0;
+  if (z >= 19) return 3.8;
+  if (z >= 18) return 3.2;
+  if (z >= 17) return 2.6;
+  if (z >= 16) return 2.1;
+  if (z >= 15) return 1.6;
+  if (z >= 14) return 1.2;
+  return 0.9;
 }
 
 /* ─── Fly to a selected road ─── */
 function FlyToRoad({ road }) {
   const map = useMap();
-  // roadId is the stable dep that triggers the effect on every road change
   const roadId = road?.id;
-  // roadRef lets the timeout closure always read the latest road data
   const roadRef = useRef(road);
-  roadRef.current = road;
+
+  useEffect(() => {
+    roadRef.current = road;
+  }, [road]);
 
   useEffect(() => {
     if (!roadId) return;
 
-    // Extract flat [lat, lng] list from either LineString or MultiLineString
     const extractLatLngs = (geom) => {
       if (!geom?.coordinates?.length) return [];
       if (geom.type === 'LineString') {
         return geom.coordinates.map(([lng, lat]) => [lat, lng]);
       }
       if (geom.type === 'MultiLineString') {
-        // coordinates is [[[lng,lat],...], [[lng,lat],...]]
         return geom.coordinates.flat().map(([lng, lat]) => [lat, lng]);
       }
       return [];
@@ -97,71 +131,160 @@ function FlyToRoad({ road }) {
       const r = roadRef.current;
       const latLngs = extractLatLngs(r?.geometry);
       if (latLngs.length === 0) return;
+      const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+      const paddingBottomRight = isMobile ? [60, 60] : [460, 60];
       try {
         if (latLngs.length === 1) {
-          map.setView(latLngs[0], 17);
+          map.setView(latLngs[0], 18);
         } else {
-          map.flyToBounds(L.latLngBounds(latLngs), { padding: [60, 60], maxZoom: 17, duration: 0.9 });
+          map.flyToBounds(L.latLngBounds(latLngs), {
+            paddingTopLeft: [60, 60],
+            paddingBottomRight,
+            maxZoom: 18,
+            duration: 0.8,
+          });
         }
       } catch (err) {
         console.warn('FlyToRoad failed:', err);
-        if (latLngs[0]) map.setView(latLngs[0], 16);
+        if (latLngs[0]) map.setView(latLngs[0], 17);
       }
     }, 200);
     return () => clearTimeout(t);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roadId, map]); // road accessed via ref — excluded from deps intentionally
+  }, [roadId, map]);
   return null;
 }
 
-/* ─── GeoTIFF imagery layer ─── */
-function GeoTIFFLayer({ imagery, visible }) {
+/* ─── Dedicated top-pane highlight for the currently selected road ─── */
+function SelectedRoadHighlight({ road }) {
   const map = useMap();
-  const layerRef = useRef(null);
+  const groupRef = useRef(null);
 
   useEffect(() => {
-    if (!visible || !imagery?.canRender) {
-      if (layerRef.current) {
-        map.removeLayer(layerRef.current);
-        layerRef.current = null;
-      }
-      return;
+    if (groupRef.current) {
+      map.removeLayer(groupRef.current);
+      groupRef.current = null;
     }
+    if (!road?.geometry?.coordinates?.length) return;
 
-    let cancelled = false;
-    const url = getImageryFileUrl(imagery.id);
+    const feature = {
+      type: 'Feature',
+      properties: {
+        id: road.id,
+        srNo: road.srNo,
+        fid: road.fid,
+        name: road.name || `Road #${road.srNo || road.fid || road.id}`,
+        roadType: road.roadType,
+        length: road.length,
+        width: road.width,
+        status: road.status,
+        zone: road.zone,
+      },
+      geometry: road.geometry,
+    };
 
-    // Dynamically import georaster + georaster-layer-for-leaflet
-    Promise.all([
-      import('georaster'),
-      import('georaster-layer-for-leaflet'),
-    ]).then(([{ default: parseGeoraster }, { default: GeoRasterLayer }]) => {
-      if (cancelled) return;
-      fetch(url)
-        .then(r => r.arrayBuffer())
-        .then(buf => parseGeoraster(buf))
-        .then(georaster => {
-          if (cancelled) return;
-          if (layerRef.current) map.removeLayer(layerRef.current);
-          const layer = new GeoRasterLayer({
-            georaster,
-            opacity: imagery.opacity ?? 0.7,
-            resolution: 128,
-          });
-          layer.addTo(map);
-          layerRef.current = layer;
-        })
-        .catch(err => console.warn('GeoTIFF load failed:', err));
-    }).catch(err => console.warn('georaster import failed:', err));
+    const group = L.layerGroup();
+
+    const glow = L.geoJSON(feature, {
+      pane: 'selectedRoadPane',
+      interactive: false,
+      style: { color: '#facc15', weight: 12, opacity: 0.65, lineJoin: 'round', lineCap: 'round' },
+    });
+
+    const casing = L.geoJSON(feature, {
+      pane: 'selectedRoadPane',
+      interactive: false,
+      style: { color: '#ffffff', weight: 8, opacity: 0.95, lineJoin: 'round', lineCap: 'round' },
+    });
+
+    const core = L.geoJSON(feature, {
+      pane: 'selectedRoadPane',
+      style: { color: '#2563eb', weight: 4.5, opacity: 1.0, lineJoin: 'round', lineCap: 'round' },
+    });
+
+    // Add subtle endpoint markers so even short segments stand out immediately
+    const geom = road.geometry;
+    const lines = geom.type === 'LineString'
+      ? [geom.coordinates]
+      : geom.type === 'MultiLineString'
+        ? geom.coordinates
+        : [];
+
+    const endpoints = [];
+    lines.forEach(line => {
+      if (line.length > 0) {
+        endpoints.push(line[0]);
+        if (line.length > 1) endpoints.push(line[line.length - 1]);
+      }
+    });
+
+    const endpointMarkers = endpoints.map(([lng, lat]) =>
+      L.circleMarker([lat, lng], {
+        pane: 'selectedRoadPane',
+        radius: 5,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#2563eb',
+        fillOpacity: 1,
+        interactive: false,
+      })
+    );
+
+    const p = feature.properties;
+    core.bindPopup(`
+      <div class="map-popup">
+        <strong>${p.name}</strong>
+        <span>FID ${p.fid ?? '—'} · Sr. No. ${p.srNo || '—'} · ${p.roadType || 'Unclassified'}</span>
+        <span>Length: ${p.length || 'N/A'} km · Width: ${p.width || 'N/A'}m</span>
+        <span>Status: ${p.status || 'Unknown'}</span>
+        ${p.zone ? `<span>Zone: ${p.zone}</span>` : ''}
+      </div>
+    `);
+
+    glow.addTo(group);
+    casing.addTo(group);
+    core.addTo(group);
+    endpointMarkers.forEach(m => m.addTo(group));
+    group.addTo(map);
+    groupRef.current = group;
+
+    const popupTimer = setTimeout(() => {
+      try {
+        core.openPopup();
+      } catch (err) {
+        console.warn('Popup open skipped:', err);
+      }
+    }, 850);
 
     return () => {
-      cancelled = true;
-      if (layerRef.current) {
-        map.removeLayer(layerRef.current);
-        layerRef.current = null;
+      clearTimeout(popupTimer);
+      if (groupRef.current) {
+        map.removeLayer(groupRef.current);
+        groupRef.current = null;
       }
     };
-  }, [imagery, visible, map]);
+  }, [road, map]);
+
+  return null;
+}
+
+/* ─── Fly to requested bounds (e.g. uploaded imagery) ─── */
+function FlyToBoundsController({ targetBounds }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!targetBounds?.bounds) return;
+    const t = setTimeout(() => {
+      try {
+        const b = L.latLngBounds(targetBounds.bounds);
+        if (b.isValid()) {
+          map.flyToBounds(b, { padding: [40, 40], maxZoom: 19, duration: 0.8 });
+        }
+      } catch (err) {
+        console.warn('FlyToBounds failed:', err);
+      }
+    }, 150);
+    return () => clearTimeout(t);
+  }, [targetBounds, map]);
 
   return null;
 }
@@ -206,33 +329,33 @@ function RoadsGeoJSONLayer({ roads, filter, selectedRoadId, onSelectRoad, isOutl
     const selId = selectedIdRef.current;
     return (feature) => {
       const color = ROAD_TYPE_COLORS[feature.properties.roadType] || '#94a3b8';
-      const isSelected = feature.properties.id === selId;
+      const isSelected = selId != null && String(feature.properties.id) === String(selId);
 
       if (isOutline) {
         return {
-          color: isSelected ? '#ffffff' : '#000000', // Selected outline glow is white, normal is black
-          weight: isSelected ? w + 4.5 : w + 2.5,
-          opacity: isSelected ? 0.95 : 0.65,
+          color: isSelected ? '#ffffff' : '#0f172a',
+          weight: isSelected ? w + 3.2 : w + 1.0,
+          opacity: isSelected ? 0.95 : 0.32,
           lineJoin: 'round',
           lineCap: 'round',
         };
       }
 
       return {
-        color: isSelected ? '#3b82f6' : color, // Glowing blue when selected, normal road color otherwise
-        weight: isSelected ? w + 0.5 : w,
-        opacity: isSelected ? 1.0 : 0.85,
+        color: isSelected ? '#2563eb' : color,
+        weight: isSelected ? w + 1.2 : w,
+        opacity: isSelected ? 1.0 : 0.9,
         lineJoin: 'round',
         lineCap: 'round',
-        dashArray: feature.properties.status === 'Poor' ? '6 3' : undefined,
+        dashArray: feature.properties.status === 'Poor' ? '5 3' : undefined,
       };
     };
   }, [map, isOutline]);
 
-  // Rebuild the GeoJSON layer only when the road data or map changes (NOT on selection change)
   useEffect(() => {
     if (layerRef.current) map.removeLayer(layerRef.current);
     const layer = L.geoJSON(geojsonData, {
+      interactive: !isOutline,
       style: makeStyleFn(),
       onEachFeature: isOutline ? undefined : (feature, lyr) => {
         lyr.on('click', () => onSelectRef.current(feature.properties.id));
@@ -252,9 +375,8 @@ function RoadsGeoJSONLayer({ roads, filter, selectedRoadId, onSelectRoad, isOutl
     layerRef.current = layer;
     return () => { if (layerRef.current) { map.removeLayer(layerRef.current); layerRef.current = null; } };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geojsonData, map]); // Do NOT include makeStyleFn — it causes full layer rebuild on every selection
+  }, [geojsonData, map]);
 
-  // Only re-style (no layer rebuild) when selection changes
   useEffect(() => {
     if (layerRef.current) layerRef.current.setStyle(makeStyleFn());
   }, [selectedRoadId, makeStyleFn]);
@@ -267,53 +389,100 @@ function RoadsGeoJSONLayer({ roads, filter, selectedRoadId, onSelectRoad, isOutl
 }
 
 /* ── Main MapView component ────────────────────────────────── */
-export default function MapView({ selectedRoadId, onSelectRoad }) {
+export default function MapView({ selectedRoadId, onSelectRoad, focusImagery }) {
   const { roads, getRoadById } = useRoads();
   const { activeDatasetId } = useDatasets();
   const [filter, setFilter] = useState('All');
   const [baseLayerId, setBaseLayerId] = useState('street');
   const [imageryList, setImageryList] = useState([]);
-  const [imageryVisibility, setImageryVisibility] = useState({}); // { [id]: bool }
+  const [imageryVisibility, setImageryVisibility] = useState({});
+  const [imageryOpacity, setImageryOpacity] = useState({});
+  const [imageryLoading, setImageryLoading] = useState(false);
   const [showImageryPanel, setShowImageryPanel] = useState(false);
-  const [fetchedRoad, setFetchedRoad] = useState(null); // road fetched from API as fallback
+  const [targetBounds, setTargetBounds] = useState(null);
+  const [fetchedRoad, setFetchedRoad] = useState(null);
+  const autoFocusedRef = useRef(false);
 
-  // Store getRoadById in a ref so we can call it inside effects without
-  // making it a dependency (prevents re-runs every time roads array updates)
   const getRoadByIdRef = useRef(getRoadById);
   getRoadByIdRef.current = getRoadById;
 
-  // Try context first, then fallback to directly-fetched road
   const selectedRoad = selectedRoadId
     ? (getRoadById(selectedRoadId) || fetchedRoad)
     : null;
 
-  // When selectedRoadId changes: clear stale fetchedRoad, then fetch from API
-  // if the road isn't already in the context (e.g. navigating from Registry).
-  // getRoadById is accessed via ref so it is NOT a dependency → no re-run loop.
   useEffect(() => {
     setFetchedRoad(null);
     if (!selectedRoadId || !activeDatasetId) return;
     const t = setTimeout(async () => {
-      // Check via ref so this effect doesn't re-fire when roads array updates
       if (!getRoadByIdRef.current(selectedRoadId)) {
         const road = await fetchRoadById(activeDatasetId, selectedRoadId);
         if (road) setFetchedRoad(road);
       }
     }, 250);
     return () => clearTimeout(t);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedRoadId, activeDatasetId]); // intentionally omit getRoadById (use ref instead)
+  }, [selectedRoadId, activeDatasetId]);
 
-  // Load imagery list on mount
-  useEffect(() => {
-    fetchImagery().then(list => {
+  const loadImagery = useCallback(async () => {
+    setImageryLoading(true);
+    try {
+      const list = await fetchImagery();
       setImageryList(list);
-      // Default visibility from DB
-      const vis = {};
-      list.forEach(img => { vis[img.id] = img.visible !== false; });
-      setImageryVisibility(vis);
-    });
+      setImageryVisibility(prev => {
+        const next = { ...prev };
+        list.forEach(img => {
+          if (next[img.id] === undefined) next[img.id] = img.visible !== false;
+        });
+        return next;
+      });
+      setImageryOpacity(prev => {
+        const next = { ...prev };
+        list.forEach(img => {
+          if (next[img.id] === undefined) next[img.id] = img.opacity ?? 0.85;
+        });
+        return next;
+      });
+      return list;
+    } finally {
+      setImageryLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadImagery();
+  }, [loadImagery]);
+
+  // Handle focusImagery prop (when user clicks "View on Map" from Upload page)
+  useEffect(() => {
+    if (!focusImagery?.id || imageryList.length === 0) return;
+    const img = imageryList.find(i => i.id === focusImagery.id);
+    if (img) {
+      setImageryVisibility(v => ({ ...v, [img.id]: true }));
+      setShowImageryPanel(true);
+      if (img.bounds) {
+        setTargetBounds({ bounds: img.bounds, ts: focusImagery.ts || Date.now() });
+      }
+    }
+  }, [focusImagery, imageryList]);
+
+  // If no roads exist yet and renderable imagery has bounds, auto-center on imagery once
+  useEffect(() => {
+    if (autoFocusedRef.current || focusImagery?.id || selectedRoadId) return;
+    if (roads.length === 0) {
+      const withBounds = imageryList.filter(i => i.canRender && i.bounds);
+      if (withBounds.length > 0) {
+        const combined = L.latLngBounds(withBounds[0].bounds);
+        withBounds.slice(1).forEach(i => combined.extend(i.bounds));
+        setTargetBounds({
+          bounds: [
+            [combined.getSouth(), combined.getWest()],
+            [combined.getNorth(), combined.getEast()],
+          ],
+          ts: Date.now(),
+        });
+        autoFocusedRef.current = true;
+      }
+    }
+  }, [roads.length, imageryList, focusImagery, selectedRoadId]);
 
   const types = useMemo(() => {
     const s = new Set(roads.map(r => r.roadType));
@@ -322,6 +491,20 @@ export default function MapView({ selectedRoadId, onSelectRoad }) {
 
   const renderableImagery = imageryList.filter(img => img.canRender);
   const nonRenderableImagery = imageryList.filter(img => !img.canRender);
+
+  const handleZoomToAllImagery = () => {
+    const withBounds = renderableImagery.filter(i => i.bounds);
+    if (withBounds.length === 0) return;
+    const combined = L.latLngBounds(withBounds[0].bounds);
+    withBounds.slice(1).forEach(i => combined.extend(i.bounds));
+    setTargetBounds({
+      bounds: [
+        [combined.getSouth(), combined.getWest()],
+        [combined.getNorth(), combined.getEast()],
+      ],
+      ts: Date.now(),
+    });
+  };
 
   return (
     <div className="map-view">
@@ -344,33 +527,33 @@ export default function MapView({ selectedRoadId, onSelectRoad }) {
         </div>
 
         <div className="map-toolbar-right">
-          {/* Base layer switcher */}
-          {BASE_LAYERS.length > 1 && (
-            <div className="base-layer-switcher">
-              {BASE_LAYERS.map(l => (
+          {/* Map Type / Base Layer Switcher */}
+          <div className="base-layer-switcher" role="group" aria-label="Map types">
+            {BASE_LAYERS.map(l => {
+              const IconComp = l.icon || Globe;
+              return (
                 <button
                   key={l.id}
                   className={`base-layer-btn ${baseLayerId === l.id ? 'active' : ''}`}
                   onClick={() => setBaseLayerId(l.id)}
-                  title={`Switch to ${l.label} view`}
+                  title={`Switch to ${l.label} map`}
                 >
-                  {l.id === 'street' ? <Globe size={12} /> : <Satellite size={12} />}
-                  {l.label}
+                  <IconComp size={13} />
+                  <span>{l.label}</span>
                 </button>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
+
           {/* Imagery toggle button */}
-          {imageryList.length > 0 && (
-            <button
-              className={`map-filter-btn ${showImageryPanel ? 'active' : ''}`}
-              onClick={() => setShowImageryPanel(v => !v)}
-              title="Toggle imagery layers"
-            >
-              <ImageIcon size={14} />
-              Imagery ({imageryList.length})
-            </button>
-          )}
+          <button
+            className={`map-filter-btn ${showImageryPanel ? 'active' : ''}`}
+            onClick={() => setShowImageryPanel(v => !v)}
+            title="Manage uploaded background imagery layers"
+          >
+            <ImageIcon size={14} />
+            Imagery ({imageryList.length})
+          </button>
 
           <div className="map-legend">
             {Object.entries(ROAD_TYPE_COLORS).map(([type, color]) => (
@@ -386,29 +569,88 @@ export default function MapView({ selectedRoadId, onSelectRoad }) {
       {/* Imagery panel */}
       {showImageryPanel && (
         <div className="imagery-panel">
-          <div className="imagery-panel-title">
-            <ImageIcon size={14} /> Imagery Layers
-          </div>
-          {renderableImagery.map(img => (
-            <div key={img.id} className="imagery-layer-row">
+          <div className="imagery-panel-header">
+            <div className="imagery-panel-title">
+              <ImageIcon size={14} /> Background Imagery Layers ({renderableImagery.length} active)
+            </div>
+            <div className="imagery-panel-actions">
+              {renderableImagery.some(i => i.bounds) && (
+                <button
+                  type="button"
+                  className="imagery-action-btn"
+                  onClick={handleZoomToAllImagery}
+                  title="Fit map to all uploaded imagery"
+                >
+                  <LocateFixed size={13} /> Fit All
+                </button>
+              )}
               <button
-                className="imagery-vis-btn"
-                onClick={() => setImageryVisibility(v => ({ ...v, [img.id]: !v[img.id] }))}
-                title={imageryVisibility[img.id] ? 'Hide' : 'Show'}
+                type="button"
+                className="imagery-action-btn"
+                onClick={loadImagery}
+                disabled={imageryLoading}
+                title="Refresh imagery list"
               >
-                {imageryVisibility[img.id] ? <Eye size={13} /> : <EyeOff size={13} />}
+                <RefreshCw size={13} className={imageryLoading ? 'spin-icon' : ''} /> Refresh
               </button>
-              <span className="imagery-layer-name">{img.name}</span>
-              <span className="imagery-layer-type">.tif</span>
             </div>
-          ))}
-          {nonRenderableImagery.map(img => (
-            <div key={img.id} className="imagery-layer-row imagery-ecw">
-              <EyeOff size={13} style={{ color: 'var(--text-muted)' }} />
-              <span className="imagery-layer-name">{img.name}</span>
-              <span className="imagery-layer-type ecw">ECW — open in QGIS</span>
+          </div>
+
+          {imageryList.length === 0 ? (
+            <span className="imagery-empty-hint">
+              No background imagery uploaded yet. Super Admins can upload GeoTIFF (.tif) layers in Upload Dataset.
+            </span>
+          ) : (
+            <div className="imagery-layers-wrap">
+              {renderableImagery.map(img => {
+                const isVis = !!imageryVisibility[img.id];
+                const op = imageryOpacity[img.id] ?? img.opacity ?? 0.85;
+                return (
+                  <div key={img.id} className={`imagery-layer-row ${isVis ? 'visible' : 'hidden-layer'}`}>
+                    <button
+                      className="imagery-vis-btn"
+                      onClick={() => setImageryVisibility(v => ({ ...v, [img.id]: !v[img.id] }))}
+                      title={isVis ? 'Hide layer' : 'Show layer'}
+                    >
+                      {isVis ? <Eye size={14} /> : <EyeOff size={14} />}
+                    </button>
+                    <span className="imagery-layer-name" title={img.originalName}>{img.name}</span>
+                    {img.crs && <span className="imagery-layer-crs">{img.crs}</span>}
+                    <span className="imagery-layer-type">.tif</span>
+                    <input
+                      type="range"
+                      min="0.1"
+                      max="1"
+                      step="0.05"
+                      value={op}
+                      title={`Opacity: ${Math.round(op * 100)}%`}
+                      onChange={e => setImageryOpacity(prev => ({ ...prev, [img.id]: parseFloat(e.target.value) }))}
+                    />
+                    {img.bounds && (
+                      <button
+                        type="button"
+                        className="imagery-zoom-btn"
+                        title={`Zoom to ${img.name}`}
+                        onClick={() => {
+                          setImageryVisibility(v => ({ ...v, [img.id]: true }));
+                          setTargetBounds({ bounds: img.bounds, ts: Date.now() });
+                        }}
+                      >
+                        <LocateFixed size={13} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {nonRenderableImagery.map(img => (
+                <div key={img.id} className="imagery-layer-row imagery-ecw">
+                  <EyeOff size={13} style={{ color: 'var(--text-muted)' }} />
+                  <span className="imagery-layer-name">{img.name}</span>
+                  <span className="imagery-layer-type ecw">ECW — convert to GeoTIFF (.tif)</span>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       )}
 
@@ -417,6 +659,7 @@ export default function MapView({ selectedRoadId, onSelectRoad }) {
         <MapContainer
           center={SANGLI_CENTER}
           zoom={15}
+          maxZoom={22}
           style={{ width: '100%', height: '100%' }}
           zoomControl={true}
           preferCanvas={true}
@@ -424,14 +667,23 @@ export default function MapView({ selectedRoadId, onSelectRoad }) {
           {/* Dynamic base layer — swaps reactively */}
           <DynamicBaseLayer layerId={baseLayerId} />
 
-          {/* GeoTIFF imagery layers — rendered below road lines */}
-          {renderableImagery.map(img => (
-            <GeoTIFFLayer
-              key={img.id}
-              imagery={img}
-              visible={!!imageryVisibility[img.id]}
-            />
-          ))}
+          {/* Dedicated Pane for Uploaded Background Imagery: above base map (200), below road lines (400) */}
+          <Pane name="imageryPane" style={{ zIndex: 250 }}>
+            {renderableImagery.map(img =>
+              imageryVisibility[img.id] ? (
+                <TileLayer
+                  key={img.id}
+                  url={getImageryTileUrl(img.id)}
+                  opacity={imageryOpacity[img.id] ?? img.opacity ?? 0.85}
+                  tileSize={256}
+                  minZoom={1}
+                  maxZoom={22}
+                  maxNativeZoom={21}
+                  bounds={img.bounds || undefined}
+                />
+              ) : null
+            )}
+          </Pane>
 
           {/* Road lines (Double layer for high-contrast outlines) */}
           <RoadsGeoJSONLayer
@@ -449,7 +701,13 @@ export default function MapView({ selectedRoadId, onSelectRoad }) {
             isOutline={false}
           />
 
+          {/* Top-most pane for selected road highlight so it always stands out above all roads */}
+          <Pane name="selectedRoadPane" style={{ zIndex: 450 }}>
+            {selectedRoad && <SelectedRoadHighlight road={selectedRoad} />}
+          </Pane>
+
           {selectedRoad && <FlyToRoad road={selectedRoad} />}
+          {targetBounds && <FlyToBoundsController targetBounds={targetBounds} />}
         </MapContainer>
       </div>
     </div>

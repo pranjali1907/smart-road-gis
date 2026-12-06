@@ -6,11 +6,11 @@ import { uploadAndImportDataset, uploadImagery, fetchImagery, deleteImagery } fr
 import { formatLocalDate } from '../utils/dateHelper';
 import {
   Upload, FileUp, AlertTriangle, CheckCircle2, X, Database,
-  FileText, Layers, ArrowRight, RefreshCw, Plus, Trash2, Calendar, User,
-  Image as ImageIcon, MapPin, ChevronDown, ChevronUp, Loader2
+  FileText, Layers, ArrowRight, RefreshCw, Trash2, Calendar, User,
+  Image as ImageIcon, MapPin, ChevronDown, ChevronUp, Loader2, Eye
 } from 'lucide-react';
 
-export default function DatasetUpload() {
+export default function DatasetUpload({ onViewImageryOnMap }) {
   const { datasets, removeDataset, switchDataset, refreshDatasets } = useDatasets();
   const { refreshRoads } = useRoads();
   const { currentUser } = useAuth();
@@ -147,19 +147,26 @@ export default function DatasetUpload() {
   };
 
   return (
-    <div className="dataset-upload">
+    <div className="dataset-upload horizontal-upload">
       <div className="upload-header">
         <div className="upload-header-text">
-          <h2><Database size={22} /> GIS Datasets</h2>
-          <p>Import road network datasets from GeoPackage (.gpkg), Shapefile (.zip), or GeoJSON files directly. Features are processed efficiently on the server.</p>
+          <h2><Database size={22} /> GIS Datasets &amp; Background Imagery</h2>
+          <p>Import road network datasets (.gpkg, .zip, .geojson) and GeoTIFF (.tif) raster overlays side-by-side.</p>
         </div>
         <div className="upload-current-stats">
           <div className="upload-stat">
             <Layers size={16} />
-            <span><strong>{datasets.length}</strong> datasets available</span>
+            <span><strong>{datasets.length}</strong> datasets</span>
+          </div>
+          <div className="upload-stat">
+            <ImageIcon size={16} />
+            <span><strong>{imageryList.length}</strong> imagery layers</span>
           </div>
         </div>
       </div>
+
+      <div className="upload-horizontal-grid">
+        <div className="upload-col-panel">
 
       {/* Success/Error Banners */}
       {success && (
@@ -436,6 +443,8 @@ export default function DatasetUpload() {
       )}
 
       {/* ═══ IMAGERY UPLOAD SECTION ════════════════════════════════════════ */}
+        </div>
+        <div className="upload-col-panel">
       <div className="imagery-upload-section">
         <div className="imagery-upload-header">
           <ImageIcon size={20} />
@@ -586,25 +595,40 @@ export default function DatasetUpload() {
                   </span>
                   <span className="dataset-card-meta">
                     <span>{(img.fileSize / 1024 / 1024).toFixed(1)} MB · by {img.uploadedBy}</span>
-                    <span>{img.canRender ? '✓ Renders in map' : '⚠️ Open in QGIS'}</span>
+                    {img.crs && <span>{img.crs}{img.width && img.height ? ` · ${img.width}×${img.height}px` : ''}</span>}
+                    <span>{img.canRender ? '✓ Ready on map' : '⚠️ Open in QGIS'}</span>
                   </span>
                 </div>
-                <button
-                  className="btn-icon danger-icon"
-                  title="Delete imagery"
-                  disabled={uploading}
-                  onClick={async () => {
-                    if (!confirm(`Delete "${img.name}"?`)) return;
-                    await deleteImagery(img.id);
-                    setImageryList(l => l.filter(x => x.id !== img.id));
-                  }}
-                >
-                  <Trash2 size={14} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                  {img.canRender && onViewImageryOnMap && (
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      title="View this imagery on the map"
+                      onClick={() => onViewImageryOnMap(img.id)}
+                    >
+                      <Eye size={13} /> View on Map
+                    </button>
+                  )}
+                  <button
+                    className="btn-icon danger-icon"
+                    title="Delete imagery"
+                    disabled={uploading}
+                    onClick={async () => {
+                      if (!confirm(`Delete "${img.name}"?`)) return;
+                      await deleteImagery(img.id);
+                      setImageryList(l => l.filter(x => x.id !== img.id));
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         )}
+      </div>
+        </div>
       </div>
     </div>
   );

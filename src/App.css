@@ -1085,8 +1085,9 @@
 .map-view {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--topbar-height) - 3rem);
-  gap: 0.75rem;
+  height: calc(100vh - var(--topbar-height) - 1.75rem);
+  min-height: 420px;
+  gap: 0.625rem;
   animation: fadeIn 0.3s ease both;
 }
 
@@ -5723,4 +5724,343 @@
   color: #92400e;
   font-weight: 500;
   flex-shrink: 0;
+}
+
+/* ╔══════════════════════════════════════════════════════════╗
+   ║  HORIZONTAL LAYOUT & ENHANCED MAP / IMAGERY CONTROLS     ║
+   ╚══════════════════════════════════════════════════════════╝ */
+
+.app-layout.horizontal {
+  flex-direction: column;
+}
+
+.phoriz-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-xs);
+  flex-shrink: 0;
+  z-index: 30;
+}
+
+.phoriz-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: var(--topbar-height);
+  padding: 0 1.25rem;
+}
+
+.phoriz-left {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-shrink: 0;
+}
+
+.phoriz-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.phoriz-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.25rem 0;
+}
+
+.phoriz-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.phoriz-nav-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 0.25rem;
+  flex-shrink: 0;
+}
+
+.phoriz-nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.425rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 9px;
+  font-size: 0.815rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  transition: all 0.18s ease;
+}
+
+.phoriz-nav-item:hover {
+  background: var(--bg-alt);
+  color: var(--text);
+}
+
+.phoriz-nav-item.active {
+  background: var(--primary-50);
+  color: var(--primary);
+  border-color: var(--primary-100);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.08);
+}
+
+.phoriz-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.phoriz-ds-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  background: var(--primary-100);
+  color: var(--primary);
+  padding: 0.08rem 0.4rem;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.pdataset-dropdown-right {
+  left: auto;
+  right: 0;
+}
+
+.phoriz-server-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.phoriz-server-pill.online {
+  color: var(--success);
+  background: var(--success-light);
+  border-color: rgba(16, 185, 129, 0.25);
+}
+
+.phoriz-server-pill.offline {
+  color: var(--danger);
+  background: var(--danger-light);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.pmobile-nav-drawer {
+  display: none;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.625rem 1rem 0.875rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border-light);
+}
+
+.pmobile-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: left;
+  width: 100%;
+}
+
+.pmobile-nav-item:hover {
+  background: var(--bg-alt);
+  color: var(--text);
+}
+
+.pmobile-nav-item.active {
+  background: var(--primary-50);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.content-area.map-active {
+  padding: 0.75rem 1rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.content-area.map-active .map-view {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ── Horizontal Upload Grid ── */
+.dataset-upload.horizontal-upload {
+  max-width: 1380px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.upload-horizontal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.upload-col-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.upload-col-panel .imagery-upload-section {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+/* ── Map Base Layer Switcher & Imagery Panel Enhancements ── */
+.base-layer-switcher {
+  flex-wrap: wrap;
+}
+
+.imagery-panel {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.625rem 0.875rem;
+}
+
+.imagery-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.imagery-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.imagery-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-50);
+  border: 1px solid var(--primary-200);
+  border-radius: var(--radius-sm);
+  transition: all var(--transition);
+}
+
+.imagery-action-btn:hover:not(:disabled) {
+  background: var(--primary);
+  color: #fff;
+}
+
+.imagery-layers-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.imagery-layer-row.hidden-layer {
+  opacity: 0.62;
+}
+
+.imagery-layer-crs {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-50);
+  padding: 0.08rem 0.35rem;
+  border-radius: 3px;
+}
+
+.imagery-layer-row input[type=range] {
+  width: 68px;
+}
+
+.imagery-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  color: var(--primary);
+  background: var(--primary-50);
+  border: 1px solid var(--primary-200);
+  transition: all var(--transition);
+}
+
+.imagery-zoom-btn:hover {
+  background: var(--primary);
+  color: #fff;
+}
+
+.imagery-empty-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 1180px) {
+  .phoriz-server-text {
+    display: none;
+  }
+  .ptopbar-user-text {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .upload-horizontal-grid {
+    grid-template-columns: 1fr;
+  }
+  .phoriz-nav-item {
+    padding: 0.4rem 0.55rem;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .phoriz-nav {
+    display: none;
+  }
+  .pmobile-nav-drawer {
+    display: flex;
+  }
+  .pdataset-name {
+    max-width: 80px;
+  }
+  .map-legend {
+    display: none;
+  }
 }

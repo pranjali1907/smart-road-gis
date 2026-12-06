@@ -50,6 +50,7 @@ export default function AddRoadModal({ onClose }) {
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState('form'); // 'form' | 'map'
   const [mapKey, setMapKey] = useState(0); // increment to force map re-init
+  const [drawBaseType, setDrawBaseType] = useState('street'); // 'street' | 'satellite'
 
   const handleChange = (field, value) =>
     setForm(prev => ({ ...prev, [field]: value }));
@@ -117,7 +118,15 @@ export default function AddRoadModal({ onClose }) {
           <div className="draw-instructions" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.625rem 1rem', background: 'var(--primary-50)', color: 'var(--primary)', fontSize: '0.82rem', borderBottom: '1px solid var(--primary-200)', flexShrink: 0 }}>
             <MousePointer2 size={14} />
             <span><strong>Click on the map</strong> to place road points. Connect at least 2 points.</span>
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.4rem', flexShrink: 0 }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.4rem', flexShrink: 0, alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={() => setDrawBaseType(t => t === 'street' ? 'satellite' : 'street')}
+                title="Switch base map type"
+              >
+                {drawBaseType === 'street' ? '🛰️ Satellite' : '🗺️ Street'}
+              </button>
               <button type="button" className="btn-secondary btn-sm"
                 onClick={() => setDrawnPoints(p => p.slice(0, -1))}
                 disabled={drawnPoints.length === 0}>
@@ -143,8 +152,15 @@ export default function AddRoadModal({ onClose }) {
             >
               <MapResizer />
               <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                key={drawBaseType}
+                attribution={drawBaseType === 'satellite'
+                  ? 'Tiles &copy; Esri'
+                  : '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'}
+                url={drawBaseType === 'satellite'
+                  ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+                  : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'}
+                maxZoom={22}
+                maxNativeZoom={19}
               />
               <DrawHandler onPointAdded={handleAddPoint} />
               {drawnPoints.map(([lng, lat], idx) => (

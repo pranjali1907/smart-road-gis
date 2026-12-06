@@ -3,8 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import { useRoads } from '../context/RoadsContext';
 import { useDatasets } from '../context/DatasetContext';
 import {
-  LayoutDashboard, Map, ListOrdered, History, LogOut, ChevronLeft, ChevronRight,
-  Menu, Bell, Search, MapPin, Upload, Trash2, Database, ChevronDown, Users,
+  LayoutDashboard, Map, ListOrdered, History, LogOut,
+  Menu, X, MapPin, Upload, Trash2, Database, ChevronDown, Users,
   Wifi, WifiOff, Plus
 } from 'lucide-react';
 import Dashboard from './Dashboard';
@@ -23,8 +23,8 @@ export default function Layout() {
   const { datasets, activeDataset, activeDatasetId, switchDataset } = useDatasets();
 
   const [activeView, setActiveView] = useState(isRestrictedUser ? 'map' : 'dashboard');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [selectedRoadId, setSelectedRoadId] = useState(null);
+  const [focusImageryId, setFocusImageryId] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showMobileNav, setShowMobileNav] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -33,6 +33,10 @@ export default function Layout() {
   const handleSelectRoad = (roadId) => { setSelectedRoadId(roadId); };
   const handleCloseDetail = () => { setSelectedRoadId(null); };
   const handleViewOnMap = (roadId) => { setSelectedRoadId(roadId); setActiveView('map'); };
+  const handleViewImageryOnMap = (imageryId) => {
+    setFocusImageryId({ id: imageryId, ts: Date.now() });
+    setActiveView('map');
+  };
 
   let navItems = [];
 
@@ -40,14 +44,14 @@ export default function Layout() {
     navItems = [{ id: 'map', label: 'Map View', icon: Map, section: 'main' }];
   } else {
     navItems = [
-      { id: 'dashboard', label: 'Dashboard',    icon: LayoutDashboard, section: 'main' },
-      { id: 'map',       label: 'Map View',      icon: Map,             section: 'main' },
-      { id: 'registry',  label: 'Road Registry', icon: ListOrdered,     section: 'main' },
-      { id: 'history',   label: 'Audit Log',     icon: History,         section: 'main' },
+      { id: 'dashboard', label: 'Dashboard',      icon: LayoutDashboard, section: 'main' },
+      { id: 'map',       label: 'Map View',       icon: Map,             section: 'main' },
+      { id: 'registry',  label: 'Road Registry',  icon: ListOrdered,     section: 'main' },
+      { id: 'history',   label: 'Audit Log',      icon: History,         section: 'main' },
     ];
     if (isSuperAdmin) navItems.push({ id: 'trash',  label: 'Trash',           icon: Trash2, badge: trash.length || null, section: 'manage' });
-    if (isAdmin)      navItems.push({ id: 'upload', label: 'Upload Dataset',   icon: Upload,                              section: 'manage' });
-    if (isSuperAdmin) navItems.push({ id: 'users',  label: 'User Management',  icon: Users,                               section: 'manage' });
+    if (isAdmin)      navItems.push({ id: 'upload', label: 'Upload Dataset',  icon: Upload,                              section: 'manage' });
+    if (isSuperAdmin) navItems.push({ id: 'users',  label: 'Users',           icon: Users,                               section: 'manage' });
   }
 
   const mainNav   = navItems.filter(i => i.section === 'main'   || !i.section);
@@ -55,157 +59,84 @@ export default function Layout() {
 
   const renderContent = () => {
     if (isRestrictedUser) {
-      return <MapView selectedRoadId={selectedRoadId} onSelectRoad={handleSelectRoad} />;
+      return (
+        <MapView
+          selectedRoadId={selectedRoadId}
+          onSelectRoad={handleSelectRoad}
+          focusImagery={focusImageryId}
+        />
+      );
     }
     switch (activeView) {
       case 'dashboard': return <Dashboard onViewOnMap={handleViewOnMap} />;
-      case 'map':       return <MapView selectedRoadId={selectedRoadId} onSelectRoad={handleSelectRoad} />;
+      case 'map':
+        return (
+          <MapView
+            selectedRoadId={selectedRoadId}
+            onSelectRoad={handleSelectRoad}
+            focusImagery={focusImageryId}
+          />
+        );
       case 'registry':  return <RoadRegistry onSelectRoad={handleSelectRoad} onAddRoad={() => setShowAddModal(true)} onViewOnMap={handleViewOnMap} />;
       case 'history':   return <EditHistory />;
-      case 'trash':     return isSuperAdmin ? <TrashView />      : <Dashboard onViewOnMap={handleViewOnMap} />;
-      case 'upload':    return isAdmin      ? <DatasetUpload />  : <Dashboard onViewOnMap={handleViewOnMap} />;
+      case 'trash':     return isSuperAdmin ? <TrashView /> : <Dashboard onViewOnMap={handleViewOnMap} />;
+      case 'upload':    return isAdmin ? <DatasetUpload onViewImageryOnMap={handleViewImageryOnMap} /> : <Dashboard onViewOnMap={handleViewOnMap} />;
       case 'users':     return isSuperAdmin ? <UserManagement /> : <Dashboard onViewOnMap={handleViewOnMap} />;
       default:          return <Dashboard onViewOnMap={handleViewOnMap} />;
     }
   };
 
-  const roleLabel      = getRoleLabel(currentUser?.role);
-  const roleClass      = currentUser?.role === 'superadmin' ? 'superadmin' : currentUser?.role === 'admin' ? 'admin' : 'user';
-  const currentNavItem = navItems.find(n => n.id === activeView);
+  const roleLabel = getRoleLabel(currentUser?.role);
+  const roleClass = currentUser?.role === 'superadmin' ? 'superadmin' : currentUser?.role === 'admin' ? 'admin' : 'user';
 
-  const NavBtn = ({ item }) => (
+  const NavBtn = ({ item, mobile = false }) => (
     <button
-      className={`pnav-item ${activeView === item.id ? 'active' : ''}`}
+      className={`${mobile ? 'pmobile-nav-item' : 'phoriz-nav-item'} ${activeView === item.id ? 'active' : ''}`}
       onClick={() => { setActiveView(item.id); setShowMobileNav(false); }}
-      title={sidebarCollapsed ? item.label : undefined}
     >
-      <span className="pnav-icon"><item.icon size={18} /></span>
-      {!sidebarCollapsed && <span className="pnav-label">{item.label}</span>}
-      {item.badge && !sidebarCollapsed && <span className="pnav-badge">{item.badge}</span>}
-      {item.badge && sidebarCollapsed  && <span className="pnav-badge-dot" />}
+      <item.icon size={16} />
+      <span>{item.label}</span>
+      {item.badge && <span className="pnav-badge">{item.badge}</span>}
     </button>
   );
 
   return (
-    <div className="app-layout">
+    <div className="app-layout horizontal">
 
-      {/* ── Sidebar ── */}
-      <aside className={`psidebar ${sidebarCollapsed ? 'collapsed' : ''} ${showMobileNav ? 'mobile-open' : ''}`}>
-
-        {/* Brand */}
-        <div className="psidebar-header">
-          <div className="psidebar-brand">
-            <div className="pbrand-icon"><MapPin size={20} /></div>
-            {!sidebarCollapsed && (
+      {/* ── Horizontal Top Navigation Bar ── */}
+      <header className="phoriz-header">
+        <div className="phoriz-header-inner">
+          {/* Left: Mobile toggle + Brand */}
+          <div className="phoriz-left">
+            <button
+              className="pmobile-menu-btn"
+              onClick={() => setShowMobileNav(v => !v)}
+              title="Menu"
+            >
+              {showMobileNav ? <X size={20} /> : <Menu size={20} />}
+            </button>
+            <div
+              className="phoriz-brand"
+              onClick={() => !isRestrictedUser && setActiveView('dashboard')}
+              style={{ cursor: isRestrictedUser ? 'default' : 'pointer' }}
+            >
+              <div className="pbrand-icon"><MapPin size={19} /></div>
               <div className="pbrand-text">
                 <span className="pbrand-name">Smart Road</span>
                 <span className="pbrand-sub">GIS Portal</span>
               </div>
-            )}
-          </div>
-          <button
-            className="psidebar-toggle"
-            onClick={() => setSidebarCollapsed(v => !v)}
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {sidebarCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-          </button>
-        </div>
-
-        {/* Active dataset chip */}
-        {!sidebarCollapsed && activeDataset && (
-          <div className="psidebar-dataset">
-            <Database size={12} />
-            <span className="psidebar-ds-name">{activeDataset.name}</span>
-            <span className="psidebar-ds-count">{activeDataset.roadCount}</span>
-          </div>
-        )}
-
-        {/* Navigation */}
-        <nav className="psidebar-nav">
-          {!sidebarCollapsed && mainNav.length > 0 && (
-            <span className="pnav-section-label">Navigation</span>
-          )}
-          {mainNav.map(item => <NavBtn key={item.id} item={item} />)}
-
-          {manageNav.length > 0 && (
-            <>
-              {!sidebarCollapsed && <span className="pnav-section-label">Manage</span>}
-              {manageNav.map(item => <NavBtn key={item.id} item={item} />)}
-            </>
-          )}
-        </nav>
-
-        {/* Footer */}
-        <div className="psidebar-footer">
-          {/* Server status pill */}
-          <div className={`pserver-status ${serverOnline ? 'online' : 'offline'}`}>
-            {serverOnline
-              ? <Wifi size={sidebarCollapsed ? 14 : 12} />
-              : <WifiOff size={sidebarCollapsed ? 14 : 12} />}
-            {!sidebarCollapsed && <span>{serverOnline ? 'Server Online' : 'Server Offline'}</span>}
-          </div>
-
-          {/* User card */}
-          <div className={`psidebar-user ${sidebarCollapsed ? 'collapsed' : ''}`}>
-            <div className="puser-avatar">
-              {currentUser?.fullName?.[0]?.toUpperCase() || 'U'}
-            </div>
-            {!sidebarCollapsed && (
-              <div className="puser-info">
-                <span className="puser-name">{currentUser?.fullName}</span>
-                <span className={`puser-role ${roleClass}`}>{roleLabel}</span>
-              </div>
-            )}
-            {!sidebarCollapsed && (
-              <button className="plogout-btn" onClick={logout} title="Sign Out">
-                <LogOut size={15} />
-              </button>
-            )}
-          </div>
-
-          {/* Collapsed logout */}
-          {sidebarCollapsed && (
-            <button
-              className="pnav-item"
-              onClick={logout}
-              title="Sign Out"
-              style={{ color: '#ef4444', marginTop: '4px' }}
-            >
-              <span className="pnav-icon"><LogOut size={18} /></span>
-            </button>
-          )}
-        </div>
-      </aside>
-
-      {/* Mobile overlay */}
-      {showMobileNav && (
-        <div className="sidebar-overlay" onClick={() => setShowMobileNav(false)} />
-      )}
-
-      {/* ── Main content ── */}
-      <main className="main-content">
-
-        {/* Topbar */}
-        <header className="ptopbar">
-          <div className="ptopbar-left">
-            <button className="pmobile-menu-btn" onClick={() => setShowMobileNav(v => !v)}>
-              <Menu size={20} />
-            </button>
-            <div className="ptopbar-page">
-              {currentNavItem && (
-                <span className="ptopbar-page-icon">
-                  <currentNavItem.icon size={16} />
-                </span>
-              )}
-              <h1 className="ptopbar-title">
-                {currentNavItem?.label || (isRestrictedUser ? 'Map View' : 'Dashboard')}
-              </h1>
             </div>
           </div>
 
-          <div className="ptopbar-right">
+          {/* Center: Horizontal Navigation Tabs */}
+          <nav className="phoriz-nav" aria-label="Main navigation">
+            {mainNav.map(item => <NavBtn key={item.id} item={item} />)}
+            {manageNav.length > 0 && <span className="phoriz-nav-divider" />}
+            {manageNav.map(item => <NavBtn key={item.id} item={item} />)}
+          </nav>
 
+          {/* Right: Dataset Picker, Add Road, Server Status, User Menu */}
+          <div className="phoriz-right">
             {/* Dataset selector */}
             <div className="pdataset-wrapper">
               <button
@@ -215,12 +146,15 @@ export default function Layout() {
               >
                 <Database size={14} />
                 <span className="pdataset-name">{activeDataset?.name || 'No Dataset'}</span>
+                {activeDataset && (
+                  <span className="phoriz-ds-badge">{activeDataset.roadCount}</span>
+                )}
                 <ChevronDown size={13} className={showDatasetPicker ? 'rotate-180' : ''} />
               </button>
               {showDatasetPicker && (
                 <>
                   <div className="dropdown-overlay" onClick={() => setShowDatasetPicker(false)} />
-                  <div className="pdataset-dropdown animate-fade-in">
+                  <div className="pdataset-dropdown pdataset-dropdown-right animate-fade-in">
                     <div className="pdataset-dropdown-header">
                       <span>Select Dataset</span>
                       <span className="pdataset-count">{datasets.length} available</span>
@@ -256,12 +190,6 @@ export default function Layout() {
               )}
             </div>
 
-            {/* Search bar */}
-            <div className="ptopbar-search">
-              <Search size={14} />
-              <input type="text" placeholder="Search roads..." readOnly />
-            </div>
-
             {/* Add Road — admin+ on registry view */}
             {isAdmin && activeView === 'registry' && (
               <button
@@ -274,11 +202,14 @@ export default function Layout() {
               </button>
             )}
 
-            {/* Notifications */}
-            <button className="ptopbar-icon-btn" title="Notifications">
-              <Bell size={17} />
-              <span className="pnotif-dot" />
-            </button>
+            {/* Server status pill */}
+            <div
+              className={`phoriz-server-pill ${serverOnline ? 'online' : 'offline'}`}
+              title={serverOnline ? 'Backend Server Online' : 'Backend Server Offline'}
+            >
+              {serverOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
+              <span className="phoriz-server-text">{serverOnline ? 'Online' : 'Offline'}</span>
+            </div>
 
             {/* User menu */}
             <div className="ptopbar-user-menu">
@@ -314,10 +245,19 @@ export default function Layout() {
                 </>
               )}
             </div>
-
           </div>
-        </header>
+        </div>
 
+        {/* Mobile dropdown nav drawer */}
+        {showMobileNav && (
+          <div className="pmobile-nav-drawer animate-fade-in">
+            {navItems.map(item => <NavBtn key={item.id} item={item} mobile />)}
+          </div>
+        )}
+      </header>
+
+      {/* ── Main Content (full width horizontal workspace) ── */}
+      <main className="main-content">
         {/* No dataset warning */}
         {!activeDatasetId && (
           <div className="pno-dataset-banner">
@@ -336,7 +276,9 @@ export default function Layout() {
           </div>
         )}
 
-        <div className="content-area">{renderContent()}</div>
+        <div className={`content-area ${activeView === 'map' || isRestrictedUser ? 'map-active' : ''}`}>
+          {renderContent()}
+        </div>
       </main>
 
       {/* Road detail panel */}

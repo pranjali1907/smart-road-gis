@@ -410,3 +410,8 @@ export async function updateImageryMeta(id, patch) {
 export function getImageryFileUrl(id) {
   return `${API_BASE}/imagery/${id}/file?token=${getToken()}`;
 }
+
+/** Returns the XYZ tile URL template for GeoTIFF imagery — includes token as query param */
+export function getImageryTileUrl(id) {
+  return `${API_BASE}/imagery/${id}/tile/{z}/{x}/{y}.png?token=${getToken()}`;
+}
